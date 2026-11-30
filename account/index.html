@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My Account | Bansuri Parampara</title><meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/members/style.css">
+</head><body>
+<header class="top">
+  <a class="brand" href="/"><span class="sa">सा</span><b>Bansuri Parampara</b></a>
+  <button id="logout" class="alt small hidden">Sign out</button>
+</header>
+<main>
+
+<!-- SIGN IN / SIGN UP -->
+<section id="auth" class="hidden">
+  <p class="eyebrow">Student account</p>
+  <h1>Welcome to Bansuri Parampara</h1>
+  <p class="muted">Sign in to pay for lessons, get Swar Saathi and see your access.</p>
+  <div class="card" style="max-width:460px">
+    <div class="tabs"><button data-t="in" class="on">Sign in</button><button data-t="up">Create account</button></div>
+    <form id="authForm">
+      <div id="nameWrap" class="hidden"><label>Full name</label><input id="name" autocomplete="name"></div>
+      <label>Email</label><input id="email" type="email" required autocomplete="email">
+      <label>Password</label><input id="pw" type="password" required minlength="6" autocomplete="current-password">
+      <p style="margin-top:1.2rem" class="row"><button id="authBtn" type="submit">Sign in</button>
+      <a href="#" id="forgot" class="muted">Forgot password?</a></p>
+    </form>
+  </div>
+</section>
+
+<!-- RESET PASSWORD (after email link) -->
+<section id="reset" class="hidden">
+  <h1>Set a new password</h1>
+  <div class="card" style="max-width:460px"><form id="resetForm">
+    <label>New password</label><input id="newpw" type="password" minlength="6" required>
+    <p style="margin-top:1rem"><button type="submit">Save password</button></p>
+  </form></div>
+</section>
+
+<!-- DASHBOARD -->
+<section id="dash" class="hidden">
+  <p class="eyebrow">My account</p>
+  <h1>Namaste<span id="hello"></span></h1>
+  <p id="adminLink" class="hidden"><a class="btn saffron" href="/admin/">Open admin – approve payments</a></p>
+
+  <div class="card"><h2 style="margin-top:0">My access</h2><div id="access"></div></div>
+
+  <h2>Pay &amp; enrol</h2>
+  <div class="grid" id="products"></div>
+  <p class="muted">New students: when your first month of lessons is approved, <b>Swar Saathi is free for 6 months</b> (Windows and Android).</p>
+
+  <h2>My payments</h2>
+  <div class="card"><div id="payments" class="muted">Loading…</div></div>
+</section>
+
+<!-- PAY -->
+<section id="pay" class="hidden">
+  <p><a href="#" id="back">← Back to my account</a></p>
+  <p class="eyebrow">UPI payment</p>
+  <h1 id="payTitle"></h1>
+  <div class="card">
+    <p class="price" id="payAmt"></p>
+    <ol class="steps">
+      <li>Pay with any UPI app (GPay, PhonePe, Paytm, BHIM).<br>
+        <span class="muted">On phone: tap the button. On computer: scan the QR code with your phone.</span></li>
+    </ol>
+    <p style="text-align:center"><a id="upiBtn" class="btn saffron" href="#">Pay with UPI app</a></p>
+    <div class="qr"><img id="qr" width="220" height="220" alt="UPI QR code"></div>
+    <p style="text-align:center" class="muted">UPI ID: <b id="upiId"></b></p>
+    <ol class="steps" start="2">
+      <li>After paying, copy the <b>12-digit UTR / UPI Reference number</b> from your UPI app and enter it below.</li>
+      <li>Your access opens once your payment is checked (usually within a few hours).</li>
+    </ol>
+    <form id="utrForm">
+      <label>UTR / UPI Reference No.</label>
+      <input id="utr" inputmode="numeric" pattern="[0-9]{12}" maxlength="12" placeholder="12 digits, e.g. 433512345678" required>
+      <p style="margin-top:1rem"><button type="submit">Submit payment</button></p>
+    </form>
+  </div>
+</section>
+
+</main>
+<script type="module">
+import { sb, $, esc, inr, fmtDate, upiLink, toast, UPI_ID } from "/members/bp.js";
+import QRCode from "https://esm.sh/qrcode@1.5.3";
+
+let user = null, products = [], current = null, mode = "in";
+const show = (id) => ["auth","reset","dash","pay"].forEach(s => $("#"+s).classList.toggle("hidden", s !== id));
+
+// tabs
+document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => {
+  mode = b.dataset.t;
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === b));
+  $("#nameWrap").classList.toggle("hidden", mode !== "up");
+  $("#authBtn").textContent = mode === "up" ? "Create account" : "Sign in";
+  $("#pw").autocomplete = mode === "up" ? "new-password" : "current-password";
+});
+
+$("#authForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const email = $("#email").value.trim(), password = $("#pw").value;
+  $("#authBtn").disabled = true;
+  try {
+    if (mode === "up") {
+      const { data, error } = await sb.auth.signUp({ email, password,
+        options: { data: { full_name: $("#name").value.trim() }, emailRedirectTo: location.origin + "/account/" } });
+      if (error) throw error;
+      if (!data.session) toast("Account created! Please open the confirmation email we sent, then sign in.");
+    } else {
+      const { error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+    }
+  } catch (err) {
+    toast(/confirm/i.test(err.message) ? "Please confirm your email first (check inbox / spam)." :
+          /Invalid login/i.test(err.message) ? "Wrong email or password." : err.message, true);
+  } finally { $("#authBtn").disabled = false; }
+};
+
+$("#forgot").onclick = async (e) => {
+  e.preventDefault();
+  const email = $("#email").value.trim();
+  if (!email) return toast("Type your email above first.", true);
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + "/account/" });
+  toast(error ? error.message : "Password reset email sent. Check your inbox.", !!error);
+};
+
+$("#resetForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const { error } = await sb.auth.updateUser({ password: $("#newpw").value });
+  if (error) return toast(error.message, true);
+  toast("Password updated."); load();
+};
+
+$("#logout").onclick = () => sb.auth.signOut();
+$("#back").onclick = (e) => { e.preventDefault(); show("dash"); };
+
+const NAMES = { lessons_monthly: "Online bansuri lessons", swar_windows: "Swar Saathi – Windows (full)",
+  swar_android: "Swar Saathi – Android (full)", swar_free6: "Swar Saathi – free 6 months (Windows + Android)" };
+
+async function load() {
+  show("dash");
+  $("#logout").classList.remove("hidden");
+  const nm = user.user_metadata?.full_name;
+  $("#hello").textContent = nm ? ", " + nm.split(" ")[0] : "";
+
+  const [{ data: isAdm }, { data: prods }, { data: acc }, { data: pays }] = await Promise.all([
+    sb.rpc("is_admin"),
+    sb.from("products").select("*").eq("active", true).gt("price_inr", 0).order("price_inr", { ascending: false }),
+    sb.rpc("my_access"),
+    sb.from("payments").select("*").order("created_at", { ascending: false }),
+  ]);
+  $("#adminLink").classList.toggle("hidden", !isAdm);
+  products = prods || [];
+
+  $("#access").innerHTML = (acc && acc.length) ? acc.map(a =>
+    `<div class="access"><b>${esc(NAMES[a.product_id] || a.product_id)}</b><span class="muted">${a.expires_at ? "Valid till " + fmtDate(a.expires_at) : "Lifetime"}</span></div>`).join("")
+    : `<p class="muted" style="margin:0">No active access yet. Choose an option below to enrol.</p>`;
+
+  $("#products").innerHTML = products.map(p => `
+    <div class="card" style="margin:0">
+      <b>${esc(p.name)}</b>
+      <p class="price" style="margin:.3rem 0">${inr(p.price_inr)}<span class="muted" style="font-size:1rem;font-family:Manrope"> ${p.period_days ? "/ month" : "one-time"}</span></p>
+      <button data-p="${esc(p.id)}">${p.period_days ? "Pay & enrol" : "Buy"}</button>
+    </div>`).join("");
+  $("#products").querySelectorAll("button").forEach(b => b.onclick = () => startPay(b.dataset.p));
+
+  $("#payments").innerHTML = (pays && pays.length) ? `<table><tr><th>Date</th><th>Item</th><th>Amount</th><th>UTR</th><th>Status</th></tr>${
+    pays.map(p => `<tr><td>${fmtDate(p.created_at)}</td><td>${esc(NAMES[p.product_id] || p.product_id)}</td><td>${p.amount_inr ? inr(p.amount_inr) : "Free"}</td>
+    <td>${p.utr.startsWith("FREE-") ? "—" : esc(p.utr)}</td><td><span class="tag ${p.status}">${p.status === "pending" ? "Being checked" : p.status}</span></td></tr>`).join("")}</table>`
+    : "No payments yet.";
+}
+
+async function startPay(pid) {
+  current = products.find(p => p.id === pid);
+  const note = `${current.name.slice(0, 22)} ${user.email}`.slice(0, 40);
+  $("#payTitle").textContent = current.name;
+  $("#payAmt").textContent = inr(current.price_inr);
+  $("#upiId").textContent = UPI_ID;
+  const link = upiLink(current.price_inr, note);
+  $("#upiBtn").href = link;
+  $("#qr").src = await QRCode.toDataURL(link, { width: 440, margin: 1 });
+  $("#utr").value = "";
+  show("pay"); scrollTo(0, 0);
+}
+
+$("#utrForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const utr = $("#utr").value.replace(/\D/g, "");
+  if (utr.length !== 12) return toast("UTR should be 12 digits.", true);
+  const { error } = await sb.from("payments").insert({ user_id: user.id, email: user.email,
+    product_id: current.id, amount_inr: current.price_inr, utr });
+  if (error) return toast(/duplicate|unique/i.test(error.message) ? "This UTR was already submitted." : error.message, true);
+  toast("Thank you! Your payment has been submitted and will be checked soon.");
+  load();
+};
+
+sb.auth.onAuthStateChange((ev, session) => {
+  user = session?.user || null;
+  if (ev === "PASSWORD_RECOVERY") return show("reset");
+  if (user) load(); else { $("#logout").classList.add("hidden"); show("auth"); }
+});
+</script>
+</body></html>
