@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin | Bansuri Parampara</title><meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/members/style.css">
+</head><body>
+<header class="top">
+  <a class="brand" href="/"><span class="sa">सा</span><b>Bansuri Parampara</b></a>
+  <a class="btn alt small" href="/account/">My account</a>
+</header>
+<main>
+  <p class="eyebrow">Admin</p>
+  <h1>Student payments</h1>
+  <div id="msg" class="card muted">Loading…</div>
+
+  <section id="panel" class="hidden">
+    <div class="card">
+      <h2 style="margin-top:0">Waiting for approval</h2>
+      <p class="muted">Check your bank / UPI app (mishphar@oksbi) for each UTR and amount, then approve. Never approve from a screenshot alone.</p>
+      <div id="pending"></div>
+    </div>
+    <div class="card">
+      <h2 style="margin-top:0">All students &amp; access</h2>
+      <div id="all"></div>
+    </div>
+  </section>
+</main>
+<script type="module">
+import { sb, $, esc, inr, fmtDate, toast } from "/members/bp.js";
+
+const NAMES = { lessons_monthly: "Lessons (1 month)", swar_windows: "Swar Saathi Windows",
+  swar_android: "Swar Saathi Android", swar_free6: "Swar Saathi free 6 months" };
+
+async function load() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $("#msg").innerHTML = `Please <a href="/account/">sign in</a> first.`; return; }
+  const { data: isAdm } = await sb.rpc("is_admin");
+  if (!isAdm) { $("#msg").textContent = "This page is only for the site owner."; return; }
+  $("#msg").classList.add("hidden"); $("#panel").classList.remove("hidden");
+
+  const { data: pays, error } = await sb.from("payments").select("*").order("created_at", { ascending: false });
+  if (error) return toast(error.message, true);
+
+  const pend = pays.filter(p => p.status === "pending");
+  $("#pending").innerHTML = pend.length ? `<table><tr><th>Submitted</th><th>Student</th><th>Item</th><th>Amount</th><th>UTR</th><th></th></tr>${
+    pend.map(p => `<tr><td>${fmtDate(p.created_at)}</td><td>${esc(p.email)}</td><td>${esc(NAMES[p.product_id] || p.product_id)}</td>
+      <td><b>${inr(p.amount_inr)}</b></td><td><b>${esc(p.utr)}</b></td>
+      <td class="row"><button class="small saffron" data-ok="${p.id}">Approve</button><button class="small alt" data-no="${p.id}">Reject</button></td></tr>`).join("")}</table>`
+    : `<p class="muted">Nothing waiting. 🎉</p>`;
+
+  const done = pays.filter(p => p.status !== "pending");
+  $("#all").innerHTML = done.length ? `<table><tr><th>Student</th><th>Item</th><th>Amount</th><th>Status</th><th>Valid till</th></tr>${
+    done.map(p => `<tr><td>${esc(p.email)}</td><td>${esc(NAMES[p.product_id] || p.product_id)}</td><td>${p.amount_inr ? inr(p.amount_inr) : "Free"}</td>
+      <td><span class="tag ${p.status}">${p.status}</span></td><td>${p.status === "approved" ? fmtDate(p.expires_at) : "—"}</td></tr>`).join("")}</table>`
+    : `<p class="muted">No students yet.</p>`;
+
+  document.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => setStatus(b.dataset.ok, "approved"));
+  document.querySelectorAll("[data-no]").forEach(b => b.onclick = () => setStatus(b.dataset.no, "rejected"));
+}
+
+async function setStatus(id, status) {
+  const { error } = await sb.from("payments").update({ status }).eq("id", id);
+  if (error) return toast(error.message, true);
+  toast(status === "approved" ? "Approved – the student now has access." : "Rejected.");
+  load();
+}
+load();
+</script>
+</body></html>
