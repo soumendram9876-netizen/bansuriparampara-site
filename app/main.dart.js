@@ -37859,6 +37859,7 @@ _.dx=0
 _.dy=e
 _.fr=f
 _.fx=!1
+_.fy=0
 _.c=_.a=null},
 aV5:function aV5(a,b){this.a=a
 this.b=b},
@@ -139134,7 +139135,7 @@ if(q.c!=null)q.B(new A.aV4(q))
 return A.l(null,r)}})
 return A.m($async$yy,r)},
 aEQ(a){var s,r,q,p,o,n,m,l,k,j=this,i=a.a
-if(!(i>0)||a.b<0.8||a.c<-50)return
+if(!(i>0)||a.b<0.6||a.c<-50)return
 s=$.vG()
 if(s.r.a&&Math.abs(1200*Math.log(i/s.w)/0.6931471805599453)<45)return
 r=j.d.gda()
@@ -139146,19 +139147,22 @@ m=B.e.aA(p-n,12)
 l=B.dX[n]
 j.as=i
 j.at=r*Math.pow(2,p/12)
-if(j.r===B.cF&&l.a!==0){j.yj()
+if(j.r===B.cF&&l.a!==0){if(j.y!=null&&++j.fy<3)return
+j.fy=0
+j.yj()
 j.B(new A.aV1(j))
-return}k=new A.aX(Date.now(),0,!1)
-i=j.y
-if(i!=null&&i.a===l.a){j.ay=k
+return}i=l.a
+if(i===0)j.fy=0
+k=new A.aX(Date.now(),0,!1)
+s=j.y
+if(s!=null&&s.a===i){j.ay=k
 j.ch+=o;++j.CW
 i=j.cy
 i.push(o)
 if(i.length>160)B.h.eC(i,0)
 j.B(new A.aV2(j,o,m))
-return}i=j.db
-i=i==null?null:i.a
-if(i===l.a)i=++j.dx
+return}s=j.db
+if((s==null?null:s.a)===i)i=++j.dx
 else{j.db=l
 i=j.dx=1}if(i>=3){j.yj()
 j.B(new A.aV3(j,l,m,o,k))}},
@@ -139167,7 +139171,7 @@ if(q.y==null||q.ay==null)return
 s=Date.now()
 r=q.ay
 r.toString
-if(new A.aX(s,0,!1).cX(r).a>4e5){q.yj()
+if(new A.aX(s,0,!1).cX(r).a>9e5){q.yj()
 q.B(new A.aUT(q))}else q.B(new A.aUU())},
 gTE(){var s=this.ax
 if(s==null||this.ay==null)return 0
