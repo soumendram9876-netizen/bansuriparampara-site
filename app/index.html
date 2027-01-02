@@ -20,6 +20,46 @@
   <title>Swar Saathi</title>
   <link rel="manifest" href="manifest.json">
   <style>html,body{margin:0;height:100%;background:#0D1B3D;overscroll-behavior:none}</style>
+  <!-- 2 Jan 2027: tanpura and tabla go on when the app is minimized or the
+       iPhone / iPad is locked (iOS 17.5 or later). Safari stops the sound in the
+       background unless the page says it is a music player ("playback"). While
+       the microphone is used it must be "play-and-record", or nothing is heard. -->
+  <script>
+  (function () {
+    var s = navigator.audioSession, mics = 0, ctxs = [];
+    if (!s) return; // not an iPhone / iPad / Mac: nothing to do
+    function set() { try { s.type = mics > 0 ? 'play-and-record' : 'playback'; } catch (e) {} }
+    set();
+    var md = navigator.mediaDevices;
+    if (md && md.getUserMedia) {
+      var ask = md.getUserMedia.bind(md);
+      md.getUserMedia = function (c) {
+        if (!c || !c.audio) return ask(c);
+        mics++; set();
+        return ask(c).then(function (stream) {
+          var left = stream.getAudioTracks().length, over = false;
+          function done() { if (!over && --left <= 0) { over = true; mics--; set(); } }
+          stream.getAudioTracks().forEach(function (t) {
+            var stop = t.stop.bind(t), ended = false;
+            function end() { if (!ended) { ended = true; done(); } }
+            t.stop = function () { stop(); end(); };
+            t.addEventListener('ended', end);
+          });
+          return stream;
+        }, function (e) { mics--; set(); throw e; });
+      };
+    }
+    // after a phone call the sound comes back when the app is opened again
+    var A = window.AudioContext;
+    if (A) {
+      window.AudioContext = class extends A { constructor(o) { super(o); ctxs.push(this); } };
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) return;
+        ctxs.forEach(function (c) { if (c.state === 'interrupted') c.resume().catch(function () {}); });
+      });
+    }
+  })();
+  </script>
 </head>
 <body>
   <script src="flutter_bootstrap.js" async></script>
